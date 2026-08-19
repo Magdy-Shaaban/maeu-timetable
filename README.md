@@ -1,6 +1,6 @@
 # 🎓 وحدة القياس والتقويم - شاشة الاستقبال والجدول الزمني الذكي
 ### Measurement & Assessment Unit (MAEU) - Smart Reception & Timetable Kiosk
-**كلية التربية - جامعة عين شمس / منظومة Qorrect**
+**كلية التربية - جامعة المنوفية / منظومة Qorrect**
 
 ---
 

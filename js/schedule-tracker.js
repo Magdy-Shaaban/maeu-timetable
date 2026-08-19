@@ -72,10 +72,20 @@ class MAEUScheduleTracker {
   getProfessorsForSlot(dateStr, periodStr) {
     if (!dateStr || !periodStr) return [];
     
+    // Extract starting hour from period string for robust comparison
+    const getStartHour = (p) => {
+      if (!p) return -1;
+      const m = String(p).match(/^(\d+)/);
+      return m ? parseInt(m[1], 10) : -1;
+    };
+    const targetStartHour = getStartHour(periodStr);
+    
     return this.schedule.filter(item => {
       const matchDate = this.matchDate(item['التاريخ'], dateStr);
-      const matchPeriod = item['الفترة الزمنية'] === periodStr || 
-                          item['الفترة الزمنية'].includes(periodStr.split(' ')[0]);
+      // Exact string match first, then compare starting hour only
+      const itemPeriod = item['الفترة الزمنية'];
+      const matchPeriod = itemPeriod === periodStr || 
+                          getStartHour(itemPeriod) === targetStartHour;
       return matchDate && matchPeriod;
     });
   }

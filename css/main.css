@@ -199,6 +199,29 @@ body {
   overflow: hidden;
 }
 
+/* Responsive Adaptive Scroll for Small Screens and Mobile Devices */
+@media (max-width: 1024px), (max-height: 720px) {
+  html, body {
+    height: auto;
+    min-height: 100%;
+    overflow-y: auto;
+  }
+
+  .app-wrapper {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+
+  .main-content {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    padding: 0.5rem 0.85rem 1.5rem;
+    gap: 0.65rem;
+  }
+}
+
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;

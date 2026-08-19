@@ -46,7 +46,18 @@ class MAEUClock {
   }
 
   playChime(type = 'slot_start') {
-    if (!this.soundEnabled || !this.audioCtx) return;
+    if (!this.soundEnabled) return;
+    const nowTime = Date.now();
+    if (this._lastChimeTime && nowTime - this._lastChimeTime < 500) {
+      return; // Cooldown: prevent firing more than once per half second
+    }
+    this._lastChimeTime = nowTime;
+
+    if (!this.audioCtx) {
+      this.initAudio();
+    }
+    if (!this.audioCtx) return;
+
     try {
       if (this.audioCtx.state === 'suspended') {
         this.audioCtx.resume();
@@ -58,17 +69,19 @@ class MAEUClock {
 
       const now = this.audioCtx.currentTime;
       if (type === 'slot_start') {
-        // High pleasant double chime
+        // High crisp double harmonic chime
+        osc.type = 'sine';
         osc.frequency.setValueAtTime(587.33, now); // D5
-        osc.frequency.setValueAtTime(880.00, now + 0.15); // A5
-        gain.gain.setValueAtTime(0.15, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
+        osc.frequency.setValueAtTime(880.00, now + 0.12); // A5
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
         osc.start(now);
-        osc.stop(now + 0.8);
+        osc.stop(now + 0.75);
       } else if (type === 'warning') {
-        // Gentle reminder beep
+        // Gentle single reminder beep
+        osc.type = 'sine';
         osc.frequency.setValueAtTime(440.00, now);
-        gain.gain.setValueAtTime(0.1, now);
+        gain.gain.setValueAtTime(0.15, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
         osc.start(now);
         osc.stop(now + 0.5);
@@ -156,9 +169,9 @@ class MAEUClock {
       this.gaugeRemainingEl.innerHTML = `<i data-lucide="timer"></i> متبقي: ${remainingMinutes} دقيقة`;
     }
 
-    // 4. Hour change trigger & warnings
+    // 4. Hour change trigger & warnings (ONLY in live natural time mode)
     const currentHour = now.getHours();
-    if (this.lastCheckedHour !== null && this.lastCheckedHour !== currentHour) {
+    if (!this.isSimulated && this.lastCheckedHour !== null && this.lastCheckedHour !== currentHour) {
       this.playChime('slot_start');
       if (this.onHourChange) {
         this.onHourChange(now);
@@ -166,7 +179,7 @@ class MAEUClock {
     }
     this.lastCheckedHour = currentHour;
 
-    if (elapsedMinutes === 55 && now.getSeconds() === 0) {
+    if (!this.isSimulated && elapsedMinutes === 55 && now.getSeconds() === 0) {
       this.playChime('warning');
     }
 

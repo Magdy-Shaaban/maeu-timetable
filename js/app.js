@@ -48,49 +48,76 @@ document.addEventListener('DOMContentLoaded', () => {
 
   setupContinuousMarquee();
 
-  // 4. Automated Continuous Vertical Auto-Scroll Engine for Reception Screen
+  // 4. Automated Continuous Vertical Auto-Scroll Engine for Reception & Mini Screens
+  let activeScrollAnimId = null;
   function initTableAutoScroll() {
-    activeAutoScrollTimers.forEach(t => clearInterval(t));
+    if (activeScrollAnimId) {
+      cancelAnimationFrame(activeScrollAnimId);
+      activeScrollAnimId = null;
+    }
+    activeAutoScrollTimers.forEach(t => clearTimeout(t));
     activeAutoScrollTimers = [];
 
     // Give DOM a frame to compute clientHeight/scrollHeight
     setTimeout(() => {
       const viewports = document.querySelectorAll('.table-scroll-viewport');
       viewports.forEach(viewport => {
-        if (viewport.scrollHeight > viewport.clientHeight + 10) {
-          let scrollSpeed = 0.5; // Smooth slow reading speed
+        if (viewport.scrollHeight > viewport.clientHeight + 15) {
+          let currentPos = viewport.scrollTop;
           let direction = 1; // 1 = down, -1 = up
           let isPaused = false;
+          let isHovered = false;
+          let lastTime = performance.now();
+          const speedDown = 14; // Ultra-slow, comfortable reading speed (14 pixels/sec)
+          const speedUp = 35; // Gentle return speed (35 pixels/sec)
 
-          const timer = setInterval(() => {
-            if (isPaused) return;
+          viewport.onmouseenter = () => { isHovered = true; };
+          viewport.onmouseleave = () => { isHovered = false; };
 
-            if (direction === 1) {
-              viewport.scrollTop += scrollSpeed;
-              if (viewport.scrollTop >= (viewport.scrollHeight - viewport.clientHeight - 2)) {
-                isPaused = true;
-                setTimeout(() => {
-                  direction = -1;
-                  isPaused = false;
-                }, 4000); // 4 seconds pause at bottom
-              }
-            } else {
-              viewport.scrollTop -= (scrollSpeed * 1.8);
-              if (viewport.scrollTop <= 2) {
-                viewport.scrollTop = 0;
-                isPaused = true;
-                setTimeout(() => {
-                  direction = 1;
-                  isPaused = false;
-                }, 3000); // 3 seconds pause at top
+          function step(time) {
+            const dt = Math.min((time - lastTime) / 1000, 0.1);
+            lastTime = time;
+
+            if (!isPaused && !isHovered) {
+              const maxScroll = viewport.scrollHeight - viewport.clientHeight;
+              if (direction === 1) {
+                currentPos += speedDown * dt;
+                if (currentPos >= maxScroll) {
+                  currentPos = maxScroll;
+                  viewport.scrollTop = maxScroll;
+                  isPaused = true;
+                  const tId = setTimeout(() => {
+                    direction = -1;
+                    isPaused = false;
+                  }, 5000); // 5 seconds comfortable pause at bottom
+                  activeAutoScrollTimers.push(tId);
+                } else {
+                  viewport.scrollTop = currentPos;
+                }
+              } else {
+                currentPos -= speedUp * dt;
+                if (currentPos <= 0) {
+                  currentPos = 0;
+                  viewport.scrollTop = 0;
+                  isPaused = true;
+                  const tId = setTimeout(() => {
+                    direction = 1;
+                    isPaused = false;
+                  }, 4000); // 4 seconds comfortable pause at top
+                  activeAutoScrollTimers.push(tId);
+                } else {
+                  viewport.scrollTop = currentPos;
+                }
               }
             }
-          }, 30);
 
-          activeAutoScrollTimers.push(timer);
+            activeScrollAnimId = requestAnimationFrame(step);
+          }
+
+          activeScrollAnimId = requestAnimationFrame(step);
         }
       });
-    }, 150);
+    }, 200);
   }
 
   // Title Prefix Helper (أ.د. / أ.م.د. / د. / م.م.)
@@ -124,8 +151,8 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderSlotDetails(targetDate, targetSlot, nowObj) {
     const slotRangeEl = document.getElementById('current-slot-range');
     const slotStatusPill = document.getElementById('current-slot-status-pill');
-    const activeDeptTitle = document.getElementById('active-department-name');
-    const tablesContainer = document.getElementById('current-profs-container');
+    const activeDeptTitle = document.getElementById('current-slot-dept-name') || document.getElementById('active-department-name');
+    const tablesContainer = document.getElementById('reception-tables-container') || document.getElementById('current-profs-container');
     const countProfsEl = document.getElementById('stat-slot-profs-count');
     const countDeptsEl = document.getElementById('stat-slot-depts-count');
 
@@ -141,6 +168,18 @@ document.addEventListener('DOMContentLoaded', () => {
       slotRangeEl.innerHTML = targetSlot 
         ? `<i data-lucide="clock"></i> الفترة: ${targetSlot}` 
         : `<i data-lucide="moon"></i> خارج فترات الاستقبال الرسمية`;
+    }
+
+    // Update the period badge text dynamically
+    const slotBadgeText = document.getElementById('current-slot-badge-text');
+    if (slotBadgeText) {
+      if (targetSlot) {
+        // Convert "3 م - 4 م" to "فترة 3:00 م - 4:00 م"
+        const formatted = targetSlot.replace(/(\d+)\s*م/g, '$1:00 م');
+        slotBadgeText.textContent = `فترة ${formatted}`;
+      } else {
+        slotBadgeText.textContent = 'خارج الفترات';
+      }
     }
 
     if (slotStatusPill) {
@@ -268,17 +307,98 @@ document.addEventListener('DOMContentLoaded', () => {
     if (window.lucide) window.lucide.createIcons();
   }
 
+  // 5.5 Render Mini Reception Display (Pure Names Display - Ultra Clean)
+  function renderMiniReceptionUI(targetDate, targetPeriod, now) {
+    const miniDeptTitle = document.getElementById('mini-dept-title');
+    const miniDateDisplay = document.getElementById('mini-date-display');
+    const miniPeriodDisplay = document.getElementById('mini-period-display');
+    const miniClockTime = document.getElementById('mini-clock-time');
+    const miniProfsCount = document.getElementById('mini-profs-count');
+    const miniNamesGrid = document.getElementById('mini-names-grid');
+
+    if (!miniNamesGrid) return;
+
+    const currNow = now || (typeof clock !== 'undefined' && clock ? clock.getCurrentTime() : new Date());
+    if (miniClockTime) {
+      const hr = currNow.getHours();
+      const min = String(currNow.getMinutes()).padStart(2, '0');
+      const ap = hr >= 12 ? 'م' : 'ص';
+      const dHr = String(hr % 12 || 12).padStart(2, '0');
+      miniClockTime.textContent = `${dHr}:${min} ${ap}`;
+    }
+
+    let activeDate = targetDate;
+    let activePeriod = targetPeriod;
+
+    if (!isSimulatedMode && !activePeriod) {
+      const currentHour = currNow.getHours();
+      activePeriod = tracker.getSlotFromHour(currentHour);
+      activeDate = currNow.toISOString().split('T')[0];
+    }
+
+    if (!activePeriod && !isSimulatedMode) {
+      const nextSlot = tracker.findNextUpcomingSlot(currNow);
+      if (nextSlot) {
+        activeDate = nextSlot.date;
+        activePeriod = nextSlot.period;
+        const depts = nextSlot.profs ? [...new Set(nextSlot.profs.map(p => p['القسم']).filter(Boolean))].join('، ') : '';
+        if (miniDeptTitle) miniDeptTitle.textContent = `الفترة القادمة: ${depts || 'استقبال الأساتذة'}`;
+      } else {
+        if (miniDeptTitle) miniDeptTitle.textContent = 'خارج أوقات العمل الرسمية';
+      }
+    }
+
+    const profs = tracker.getProfessorsForSlot(activeDate, activePeriod);
+
+    if (miniDateDisplay) miniDateDisplay.textContent = formatDatePillLabel(activeDate) || activeDate || 'اليوم';
+    if (miniPeriodDisplay) miniPeriodDisplay.textContent = activePeriod || 'غير محدد';
+    if (miniProfsCount) miniProfsCount.textContent = profs.length;
+
+    if (profs.length > 0) {
+      const uniqueDeptsInSlot = [...new Set(profs.map(p => p['القسم']).filter(Boolean))];
+      if (miniDeptTitle && (!miniDeptTitle.textContent.includes('الفترة القادمة') || isSimulatedMode)) {
+        miniDeptTitle.textContent = uniqueDeptsInSlot.length > 0 ? uniqueDeptsInSlot.join(' - ') : 'استقبال الأساتذة في الوقت الحالي';
+      }
+
+      miniNamesGrid.innerHTML = profs.map((item, idx) => `
+        <div class="mini-prof-card">
+          <span class="mini-prof-index">${idx + 1}</span>
+          <div class="mini-prof-details">
+            <div class="mini-prof-name">${formatProfNameWithTitle(item['اسم الأستاذ'], item['الدرجة العلمية'])}</div>
+            <div class="mini-prof-dept"><i data-lucide="building"></i> ${item['القسم']}</div>
+          </div>
+        </div>
+      `).join('');
+    } else {
+      miniNamesGrid.innerHTML = `
+        <div class="mini-empty-state">
+          <i data-lucide="calendar-x" class="mini-empty-icon"></i>
+          <h3 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 0.35rem;">لا توجد مواعيد استقبال في هذه الفترة</h3>
+          <p style="font-size: 0.9rem;">يمكنك مراجعة الجدول الزمني العام لمعرفة مواعيد استقبال الأقسام.</p>
+        </div>
+      `;
+    }
+
+    if (window.lucide) window.lucide.createIcons();
+    initTableAutoScroll();
+  }
+
   function refreshReceptionView(now) {
     const currentHour = now.getHours();
     const currentSlot = tracker.getSlotFromHour(currentHour);
-    const isoDate = now.toISOString().split('T')[0];
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    const isoDate = `${year}-${month}-${day}`;
     renderSlotDetails(isoDate, currentSlot, now);
+    renderMiniReceptionUI(isoDate, currentSlot, now);
   }
 
   function renderCurrentSlotUI() {
     const now = clock.getCurrentTime();
     if (isSimulatedMode) {
       renderSlotDetails(activeSimulationDay, activeSimulationPeriod, now);
+      renderMiniReceptionUI(activeSimulationDay, activeSimulationPeriod, now);
     } else {
       refreshReceptionView(now);
     }
@@ -329,6 +449,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function setSimulation(dateStr, periodStr) {
+    const isNewSlot = (activeSimulationPeriod !== periodStr || activeSimulationDay !== dateStr);
+
     isSimulatedMode = true;
     activeSimulationDay = dateStr;
     activeSimulationPeriod = periodStr;
@@ -347,16 +469,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const hour = tracker.getHourFromSlot(periodStr);
     const mockDate = new Date();
-    const dayMatch = dateStr.match(/(\d{1,2})/);
-    if (dayMatch) {
-      mockDate.setDate(parseInt(dayMatch[1], 10));
-      mockDate.setMonth(7); // August
-      mockDate.setFullYear(2026);
+    const parts = dateStr.split('-');
+    if (parts.length === 3) {
+      mockDate.setFullYear(parseInt(parts[0], 10));
+      mockDate.setMonth(parseInt(parts[1], 10) - 1);
+      mockDate.setDate(parseInt(parts[2], 10));
     }
     mockDate.setHours(hour, 15, 0);
     clock.setSimulatedTime(mockDate);
 
     renderCurrentSlotUI();
+
+    // Play chime exactly once upon changing to a new slot
+    if (isNewSlot && clock) {
+      clock.playChime('slot_start');
+    }
   }
 
   function resetToLive() {
@@ -374,6 +501,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     clock.resetToLiveTime();
     renderCurrentSlotUI();
+    if (clock) clock.playChime('slot_start');
     showToast('تم العودة إلى وضع التتبع المباشر للوقت الحالي', 'check');
   }
 
@@ -540,6 +668,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const navBtns = document.querySelectorAll('.nav-btn');
   const viewSections = {
     'reception': document.getElementById('view-reception'),
+    'mini-reception': document.getElementById('view-mini-reception'),
     'calendar': document.getElementById('view-calendar'),
     'stats': document.getElementById('view-stats'),
     'upload': document.getElementById('view-upload')
@@ -555,10 +684,20 @@ document.addEventListener('DOMContentLoaded', () => {
         if (sec) sec.style.display = name === targetView ? 'flex' : 'none';
       });
 
+      // Show clock dashboard and simulation toolbar ONLY on the full 'reception' tab
+      const clockDashboard = document.getElementById('clock-slot-dashboard');
+      const simToolbar = document.getElementById('simulation-toolbar');
+      if (clockDashboard) {
+        clockDashboard.style.display = targetView === 'reception' ? 'grid' : 'none';
+      }
+      if (simToolbar) {
+        simToolbar.style.display = targetView === 'reception' ? 'flex' : 'none';
+      }
+
       currentView = targetView;
       if (targetView === 'calendar') renderFullCalendar();
       if (targetView === 'stats') renderAnalytics();
-      if (targetView === 'reception') renderCurrentSlotUI();
+      if (targetView === 'reception' || targetView === 'mini-reception') renderCurrentSlotUI();
     });
   });
 
@@ -703,7 +842,16 @@ document.addEventListener('DOMContentLoaded', () => {
     }, 4000);
   }
 
-  // 14. Initial Bootstrap
+  // 14. Responsive Window Resize Handler for Auto-Scroll
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      initTableAutoScroll();
+    }, 150);
+  });
+
+  // 15. Initial Bootstrap
   buildSimulationToolbar();
   renderCurrentSlotUI();
 });

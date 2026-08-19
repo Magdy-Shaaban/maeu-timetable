@@ -70,6 +70,11 @@
             <i data-lucide="monitor"></i>
             <span>شاشة الاستقبال الحالية</span>
           </button>
+
+          <button class="nav-btn" data-view="mini-reception" id="nav-mini-reception">
+            <i data-lucide="layout-grid"></i>
+            <span>شاشة الاستقبال المصغرة</span>
+          </button>
           
           <button class="nav-btn" data-view="calendar" id="nav-calendar">
             <i data-lucide="calendar-days"></i>
@@ -115,7 +120,7 @@
       <!-- ==================================================================
            Clock & 60-Minute Slot Visualizer Widget (Compact Bar - 50% Height)
            ================================================================== -->
-      <section class="clock-slot-dashboard compact" aria-label="الساعة الرقمية ومؤشر الفترة">
+      <section class="clock-slot-dashboard compact" id="clock-slot-dashboard" aria-label="الساعة الرقمية ومؤشر الفترة">
         <!-- 1. Digital Clock Panel (Compact) -->
         <div class="glass-panel clock-card-compact">
           <div class="clock-time-group">
@@ -174,31 +179,33 @@
       </section>
 
       <!-- ==================================================================
-           Simulation & Quick Navigation Toolbar (Compact)
+           Simulation / Manual Navigation Bar (For Testing & Slot Switching)
            ================================================================== -->
-      <section class="simulation-toolbar" aria-label="شريط المحاكاة والتنقل السريع">
-        <div class="mode-toggle-group">
-          <span class="toggle-switch-label">
-            <span class="sync-status-indicator" id="sync-indicator"></span>
-            <span id="sync-label">التزامن التلقائي اللحظي (حي)</span>
-          </span>
-          <button class="day-pill-btn" id="btn-reset-live" title="إعادة المزامنة مع التوقيت الفعلي" style="background: rgba(37, 99, 235, 0.2); color: var(--brand-blue-300); border-color: var(--brand-blue-400);">
-            <i data-lucide="rotate-cw" style="width: 12px; height: 12px; display: inline;"></i> العودة للوقت المباشر
-          </button>
-        </div>
-
-        <!-- Days pills -->
-        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-          <span style="font-size: 0.8rem; font-weight: 700; color: var(--text-muted);">الأيام المتاحة:</span>
-          <div class="quick-days-selector" id="quick-days-list">
-            <!-- Populated via JS -->
+      <section class="simulation-toolbar" id="simulation-toolbar" aria-label="شريط التنقل والمحاكاة">
+        <div class="simulation-group">
+          <div class="mode-toggle-group">
+            <span class="sync-status-indicator" id="sync-indicator" title="حالة التزامن"></span>
+            <span class="sync-label" id="sync-label">التزامن التلقائي اللحظي (حي)</span>
+            <button class="btn-live-reset" id="btn-reset-live" title="الرجوع للوقت الفعلي الحالي">
+              <i data-lucide="rotate-ccw"></i> الوقت الفعلي
+            </button>
           </div>
-        </div>
 
-        <!-- Slot hours selector -->
-        <div style="display: flex; align-items: center; gap: 0.5rem;">
-          <span style="font-size: 0.8rem; font-weight: 700; color: var(--text-muted);">الساعة:</span>
+          <div class="simulation-divider"></div>
+
+          <!-- Quick Days Selector -->
+          <div class="quick-days-selector">
+            <span class="selector-label">الأيام المتاحة:</span>
+            <div class="days-pills-list" id="quick-days-list">
+              <!-- Populated dynamically by JS -->
+            </div>
+          </div>
+
+          <div class="simulation-divider"></div>
+
+          <!-- Slot Hours Selector -->
           <div class="slot-hours-selector">
+            <span class="selector-label">الفترات بالساعة:</span>
             <button class="slot-hour-btn" data-period="2 م - 3 م">2 - 3 م</button>
             <button class="slot-hour-btn" data-period="3 م - 4 م">3 - 4 م</button>
             <button class="slot-hour-btn" data-period="4 م - 5 م">4 - 5 م</button>
@@ -208,31 +215,40 @@
       </section>
 
       <!-- ==================================================================
-           VIEW 1: Live Reception View (شاشة الاستقبال الفورية بنظام الـ 3 أعمدة)
+           VIEW 1: Live Reception Screen (Streamlined 3-Column Parallel Table)
            ================================================================== -->
       <div id="view-reception" class="view-container">
-        <!-- Current Department Banner -->
-        <div class="section-banner">
+        <!-- Reception Sub-Header / Current Department Banner -->
+        <div class="glass-panel section-banner compact-banner">
           <div class="banner-title-group">
             <div class="banner-icon">
-              <i data-lucide="graduation-cap"></i>
+              <i data-lucide="building"></i>
             </div>
             <div>
-              <div class="banner-title" id="active-department-name">جاري تحميل بيانات القسم...</div>
-              <div class="banner-subtitle">قائمة الأساتذة المفترض تواجدهم حالياً بوحدة القياس والتقويم</div>
+              <h2 class="banner-title" id="current-slot-dept-name">جاري تحميل بيانات الجدول الزمني...</h2>
+              <span class="banner-subtitle" id="current-slot-dept-subtitle">وحدة القياس والتقويم - منظومة الاختبارات الإلكترونية</span>
             </div>
           </div>
-          <div>
-            <span class="department-highlight-badge" id="active-time-label">
-              <i data-lucide="flame" style="color: var(--brand-green-400);"></i>
-              فترة الـ 60 دقيقة الحالية
-            </span>
+          <div class="department-highlight-badge" id="current-slot-time-badge">
+            <i data-lucide="clock"></i>
+            <span id="current-slot-badge-text">فترة 2:00 م - 3:00 م</span>
           </div>
         </div>
 
-        <!-- Streamlined Reception Tables Container (3-Column Layout) -->
-        <div class="reception-tables-container triple-column" id="current-profs-container">
+        <!-- Reception Professors Parallel Tables Container -->
+        <div class="reception-tables-container triple-column" id="reception-tables-container">
           <!-- Populated dynamically by JS as 3 parallel tables -->
+        </div>
+      </div>
+
+      <!-- ==================================================================
+           VIEW 5: Mini Reception Screen (Pure Names Display - 100% Full Viewport)
+           ================================================================== -->
+      <div id="view-mini-reception" class="view-container" style="display: none; height: 100%; flex: 1;">
+        <div class="mini-names-viewport table-scroll-viewport" id="mini-names-viewport">
+          <div class="mini-names-grid" id="mini-names-grid">
+            <!-- Dynamically populated pure professor cards -->
+          </div>
         </div>
       </div>
 

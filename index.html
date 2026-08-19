@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>وحدة القياس والتقويم - شاشة الاستقبال والجدول الزمني الذكي</title>
+  <meta name="description" content="منظومة استقبال أعضاء هيئة التدريس بوحدة القياس والتقويم لإدخال الاختبارات على منصة Qorrect">
+
+  <!-- Stylesheets -->
+  <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="css/components.css">
+
+  <!-- Favicon / Shortcut Icon using logo -->
+  <link rel="icon" type="image/png" href="logo.png">
+</head>
+<body>
+
+  <!-- Ambient Animated Background Lights -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-blob-1"></div>
+    <div class="ambient-blob-2"></div>
+    <div class="ambient-blob-3"></div>
+  </div>
+
+  <div class="app-wrapper">
+    <!-- ====================================================================
+         1. Dynamic Top Marquee / Ticker Bar (الرسائل التوجيهية والترحيبية من اليمين لليسار)
+         ==================================================================== -->
+    <header class="ticker-bar" role="region" aria-label="الشريط الإخباري والتوجيهي">
+      <div class="ticker-badge">
+        <i data-lucide="bell-ring" style="width: 14px; height: 14px;"></i>
+        <span>توجيهات وإرشادات</span>
+      </div>
+
+      <div class="ticker-content-wrapper">
+        <div class="marquee-track" id="marquee-track">
+          <!-- Populated dynamically with continuous right-to-left marquee -->
+        </div>
+      </div>
+    </header>
+
+    <!-- ====================================================================
+         2. Main Application Header with Dual Logos
+         ==================================================================== -->
+    <nav class="main-header">
+      <div class="header-container">
+        <!-- Brand & Logos -->
+        <div class="brand-section">
+          <!-- Faculty of Education Logo -->
+          <div class="logo-wrapper">
+            <img src="Edu.jpeg" alt="شعار كلية التربية" class="logo-img logo-edu" title="كلية التربية - جامعة عين شمس">
+          </div>
+
+          <!-- Title -->
+          <div class="brand-info">
+            <span class="brand-org">كلية التربية — جامعة عين شمس</span>
+            <h1 class="brand-title">وحدة القياس والتقويم</h1>
+            <span class="brand-subtitle">شاشة الاستقبال الذكية والجدول الزمني لمنظومة Qorrect</span>
+          </div>
+
+          <!-- Unit Logo -->
+          <div class="logo-wrapper">
+            <img src="logo.png" alt="شعار وحدة القياس والتقويم" class="logo-img" title="وحدة القياس والتقويم">
+          </div>
+        </div>
+
+        <!-- Navigation Tabs & Utility Buttons -->
+        <div class="header-actions">
+          <button class="nav-btn active" data-view="reception" id="nav-reception">
+            <i data-lucide="monitor"></i>
+            <span>شاشة الاستقبال الحالية</span>
+          </button>
+          
+          <button class="nav-btn" data-view="calendar" id="nav-calendar">
+            <i data-lucide="calendar-days"></i>
+            <span>الجدول الزمني العام</span>
+          </button>
+
+          <button class="nav-btn" data-view="stats" id="nav-stats">
+            <i data-lucide="bar-chart-3"></i>
+            <span>إحصائيات وكثافة الأقسام</span>
+          </button>
+
+          <button class="nav-btn" data-view="upload" id="nav-upload">
+            <i data-lucide="file-spreadsheet"></i>
+            <span>رفع ملف إكسيل</span>
+          </button>
+
+          <!-- Divider -->
+          <div style="width: 1px; height: 28px; background: var(--border-subtle); margin: 0 0.25rem;"></div>
+
+          <!-- Audio Chime Toggle -->
+          <button class="icon-btn" id="btn-toggle-sound" title="تفعيل / كتم التنبيه الصوتي" aria-label="الصوت">
+            <i data-lucide="volume-2"></i>
+          </button>
+
+          <!-- Theme Toggle -->
+          <button class="icon-btn" id="btn-toggle-theme" title="تبديل المظهر الداكن / الفاتح" aria-label="المظهر">
+            <i data-lucide="sun"></i>
+          </button>
+
+          <!-- Fullscreen / Kiosk Mode -->
+          <button class="icon-btn" id="btn-toggle-fullscreen" title="وضع ملء الشاشة (شاشات العرض الكبيرة)" aria-label="ملء الشاشة">
+            <i data-lucide="maximize"></i>
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <!-- ====================================================================
+         Main Dynamic Content Area
+         ==================================================================== -->
+    <main class="main-content">
+
+      <!-- ==================================================================
+           Clock & 60-Minute Slot Visualizer Widget (Compact Bar - 50% Height)
+           ================================================================== -->
+      <section class="clock-slot-dashboard compact" aria-label="الساعة الرقمية ومؤشر الفترة">
+        <!-- 1. Digital Clock Panel (Compact) -->
+        <div class="glass-panel clock-card-compact">
+          <div class="clock-time-group">
+            <span class="clock-time" id="clock-time">14<span class="clock-colon">:</span>00</span>
+            <span class="clock-ampm" id="clock-ampm">م</span>
+          </div>
+          <div class="clock-divider"></div>
+          <div class="clock-date-arabic" id="clock-date-ar">الأحد، 23 أغسطس 2026</div>
+        </div>
+
+        <!-- 2. 60-Minute Slot Progress Panel (Compact) -->
+        <div class="glass-panel slot-progress-card-compact">
+          <div class="slot-header-compact">
+            <div class="slot-time-range" id="current-slot-range">
+              <i data-lucide="clock"></i>
+              <span>الفترة: 2 م - 3 م</span>
+            </div>
+            <span class="slot-status-pill slot-status-active" id="current-slot-status-pill">
+              <i data-lucide="radio"></i> فترة جارية
+            </span>
+          </div>
+
+          <div class="gauge-bar-outer" title="مؤشر تقدم الـ 60 دقيقة">
+            <div class="gauge-bar-fill" id="gauge-bar-fill" style="width: 0%;"></div>
+          </div>
+
+          <div class="gauge-info-row-compact">
+            <span class="gauge-elapsed" id="gauge-elapsed">مضى: 0 دقيقة</span>
+            <span class="gauge-percent" id="gauge-percent">0%</span>
+            <span class="gauge-remaining" id="gauge-remaining">متبقي: 60 دقيقة</span>
+          </div>
+        </div>
+
+        <!-- 3. Current Slot Quick Stats Panel (Compact) -->
+        <div class="glass-panel slot-quick-stats-compact">
+          <div class="stat-item-compact">
+            <div class="stat-icon-mini blue">
+              <i data-lucide="users"></i>
+            </div>
+            <div class="stat-info-mini">
+              <span class="stat-number" id="stat-slot-profs-count">0</span>
+              <span class="stat-label">أستاذ مجدول</span>
+            </div>
+          </div>
+
+          <div class="stat-item-compact">
+            <div class="stat-icon-mini green">
+              <i data-lucide="building-2"></i>
+            </div>
+            <div class="stat-info-mini">
+              <span class="stat-number" id="stat-slot-depts-count">1</span>
+              <span class="stat-label">أقسام متواجدة</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           Simulation & Quick Navigation Toolbar (Compact)
+           ================================================================== -->
+      <section class="simulation-toolbar" aria-label="شريط المحاكاة والتنقل السريع">
+        <div class="mode-toggle-group">
+          <span class="toggle-switch-label">
+            <span class="sync-status-indicator" id="sync-indicator"></span>
+            <span id="sync-label">التزامن التلقائي اللحظي (حي)</span>
+          </span>
+          <button class="day-pill-btn" id="btn-reset-live" title="إعادة المزامنة مع التوقيت الفعلي" style="background: rgba(37, 99, 235, 0.2); color: var(--brand-blue-300); border-color: var(--brand-blue-400);">
+            <i data-lucide="rotate-cw" style="width: 12px; height: 12px; display: inline;"></i> العودة للوقت المباشر
+          </button>
+        </div>
+
+        <!-- Days pills -->
+        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+          <span style="font-size: 0.8rem; font-weight: 700; color: var(--text-muted);">الأيام المتاحة:</span>
+          <div class="quick-days-selector" id="quick-days-list">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+
+        <!-- Slot hours selector -->
+        <div style="display: flex; align-items: center; gap: 0.5rem;">
+          <span style="font-size: 0.8rem; font-weight: 700; color: var(--text-muted);">الساعة:</span>
+          <div class="slot-hours-selector">
+            <button class="slot-hour-btn" data-period="2 م - 3 م">2 - 3 م</button>
+            <button class="slot-hour-btn" data-period="3 م - 4 م">3 - 4 م</button>
+            <button class="slot-hour-btn" data-period="4 م - 5 م">4 - 5 م</button>
+            <button class="slot-hour-btn" data-period="5 م - 6 م">5 - 6 م</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           VIEW 1: Live Reception View (شاشة الاستقبال الفورية بنظام الـ 3 أعمدة)
+           ================================================================== -->
+      <div id="view-reception" class="view-container">
+        <!-- Current Department Banner -->
+        <div class="section-banner">
+          <div class="banner-title-group">
+            <div class="banner-icon">
+              <i data-lucide="graduation-cap"></i>
+            </div>
+            <div>
+              <div class="banner-title" id="active-department-name">جاري تحميل بيانات القسم...</div>
+              <div class="banner-subtitle">قائمة الأساتذة المفترض تواجدهم حالياً بوحدة القياس والتقويم</div>
+            </div>
+          </div>
+          <div>
+            <span class="department-highlight-badge" id="active-time-label">
+              <i data-lucide="flame" style="color: var(--brand-green-400);"></i>
+              فترة الـ 60 دقيقة الحالية
+            </span>
+          </div>
+        </div>
+
+        <!-- Streamlined Reception Tables Container (3-Column Layout) -->
+        <div class="reception-tables-container triple-column" id="current-profs-container">
+          <!-- Populated dynamically by JS as 3 parallel tables -->
+        </div>
+      </div>
+
+      <!-- ==================================================================
+           VIEW 2: Full Timetable Calendar (الجدول الزمني العام)
+           ================================================================== -->
+      <div id="view-calendar" class="view-container" style="display: none;">
+        <div class="filters-bar">
+          <div class="search-input-wrapper">
+            <i data-lucide="search"></i>
+            <input type="text" class="search-input" id="table-search-input" placeholder="ابحث باسم الأستاذ، اسم المقرر، أو القسم...">
+          </div>
+
+          <select class="filter-select" id="filter-department">
+            <option value="">جميع الأقسام</option>
+          </select>
+
+          <select class="filter-select" id="filter-day">
+            <option value="">جميع الأيام</option>
+          </select>
+
+          <div style="margin-right: auto; display: flex; align-items: center; gap: 0.5rem;">
+            <span class="degree-badge" id="filtered-count-badge" style="font-size: 0.9rem; padding: 0.4rem 0.8rem;">0 سجل</span>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th style="width: 50px;">م</th>
+                <th>اليوم</th>
+                <th>التاريخ</th>
+                <th>الفترة الزمنية</th>
+                <th>القسم</th>
+                <th>اسم الأستاذ والدرجة</th>
+                <th>اسم المقرر</th>
+              </tr>
+            </thead>
+            <tbody id="full-calendar-tbody">
+              <!-- Populated via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ==================================================================
+           VIEW 3: Analytics & Department Density (إحصائيات وكثافة الأقسام)
+           ================================================================== -->
+      <div id="view-stats" class="view-container" style="display: none;">
+        <!-- Top Metrics Cards (5 Cards) -->
+        <div class="stats-cards-grid">
+          <div class="stat-metric-card">
+            <span class="metric-val" id="metric-total-tests">710</span>
+            <span class="metric-title">إجمالي الاختبارات الإلكترونية</span>
+          </div>
+          <div class="stat-metric-card green">
+            <span class="metric-val" id="metric-total-profs">460</span>
+            <span class="metric-title">إجمالي أعضاء هيئة التدريس</span>
+          </div>
+          <div class="stat-metric-card amber">
+            <span class="metric-val" id="metric-total-hours">32</span>
+            <span class="metric-title">إجمالي الساعات المخصصة</span>
+          </div>
+          <div class="stat-metric-card purple">
+            <span class="metric-val" id="metric-total-days">8</span>
+            <span class="metric-title">أيام الاستقبال المجدولة</span>
+          </div>
+          <div class="stat-metric-card cyan">
+            <span class="metric-val" id="metric-total-depts">17</span>
+            <span class="metric-title">الأقسام الأكاديمية المشاركة</span>
+          </div>
+        </div>
+
+        <!-- Density by department sorted chronologically -->
+        <div class="glass-panel" style="margin-top: 0.5rem;">
+          <h3 style="font-size: 1.25rem; font-weight: 800; margin-bottom: 1.25rem; display: flex; align-items: center; gap: 0.5rem;">
+            <i data-lucide="calendar-range" style="color: var(--brand-blue-400);"></i>
+            <span>توزيع الأقسام مرتبة زمنياً وفقاً لتاريخ وفترة الاستقبال المحددة</span>
+          </h3>
+          <div class="dept-density-grid" id="dept-density-grid">
+            <!-- Populated via JS sorted chronologically -->
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================================================================
+           VIEW 4: Excel File Upload & Management (رفع وإدارة الجداول)
+           ================================================================== -->
+      <div id="view-upload" class="view-container" style="display: none;">
+        <div class="dropzone-container" id="excel-dropzone">
+          <div class="dropzone-icon">
+            <i data-lucide="upload-cloud"></i>
+          </div>
+          <h2 style="font-size: 1.5rem; font-weight: 800;">اسحب وأفلت ملف إكسيل هنا</h2>
+          <p style="color: var(--text-secondary); max-width: 500px;">
+            يدعم النظام ملف <strong>جدول_استقبال_الاساتذة_المجمع.xlsx</strong> أو أي ملف إكسيل مستقبلي يحتوي على أعمدة (اليوم، التاريخ، الفترة، القسم، اسم الأستاذ، الدرجة، المقرر).
+          </p>
+          <input type="file" id="excel-file-input" accept=".xlsx, .xls" style="display: none;">
+          <button class="btn-primary" type="button">
+            <i data-lucide="folder-open"></i> تصفح واختيار ملف من جهازك
+          </button>
+        </div>
+
+        <div class="glass-panel" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem;">
+          <div>
+            <h4 style="font-weight: 800; margin-bottom: 0.25rem;">استعادة البيانات الافتراضية الأصلية</h4>
+            <p style="font-size: 0.85rem; color: var(--text-secondary);">
+              في حال قمت برفع ملف تجريبي وترغب بالعودة إلى الجدول الأصلي المعتمد (جدول أغسطس 2026).
+            </p>
+          </div>
+          <button class="btn-outline" id="btn-reset-default-data">
+            <i data-lucide="rotate-ccw"></i> استعادة الجدول الافتراضي
+          </button>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <!-- Scripts -->
+  <script src="js/xlsx.full.min.js"></script>
+  <script src="js/lucide.min.js"></script>
+  <script src="js/default-data.js"></script>
+  <script src="js/excel-parser.js"></script>
+  <script src="js/clock.js"></script>
+  <script src="js/schedule-tracker.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

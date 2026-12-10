@@ -68,7 +68,7 @@ const ExcelParser = {
 
     for (let r = 0; r < Math.min(10, rawData.length); r++) {
       const row = rawData[r].map(c => String(c).trim());
-      if (row.some(c => c.includes('الأستاذ') || c.includes('القسم') || c.includes('المقرر'))) {
+      if (row.filter(Boolean).length >= 3 && row.some(c => c.includes('الأستاذ') || c.includes('القسم') || c.includes('المقرر'))) {
         headerRowIndex = r;
         headers = row;
         break;
@@ -114,13 +114,24 @@ const ExcelParser = {
   },
 
   /**
+   * Find the real header row (a row with 3+ filled cells containing a keyword), skipping merged title rows
+   */
+  findHeaderRow(rawData, keywords) {
+    for (let r = 0; r < Math.min(8, rawData.length); r++) {
+      const row = (rawData[r] || []).map(c => String(c).trim());
+      if (row.filter(Boolean).length >= 3 && row.some(c => keywords.some(k => c.includes(k)))) return r;
+    }
+    return 1;
+  },
+
+  /**
    * Parse Department Stats Sheet
    */
   parseDeptStatsSheet(ws) {
     const rawData = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
     if (!rawData || rawData.length < 2) return [];
 
-    let headerRowIndex = 1;
+    let headerRowIndex = this.findHeaderRow(rawData, ['القسم', 'الفترة', 'اليوم', 'الاختبارات']);
     let headers = rawData[headerRowIndex] ? rawData[headerRowIndex].map(c => String(c).trim()) : [];
     
     const rows = [];
@@ -145,7 +156,7 @@ const ExcelParser = {
     const rawData = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
     if (!rawData || rawData.length < 2) return [];
 
-    let headerRowIndex = 1;
+    let headerRowIndex = this.findHeaderRow(rawData, ['القسم', 'الفترة', 'اليوم', 'الاختبارات']);
     let headers = rawData[headerRowIndex] ? rawData[headerRowIndex].map(c => String(c).trim()) : [];
     
     const rows = [];
@@ -228,7 +239,7 @@ const ExcelParser = {
         }
         const dayMatch = str.match(/(\d{1,2})/);
         const day = dayMatch ? dayMatch[1].padStart(2, '0') : '01';
-        return `2026-${String(mNum).padStart(2, '0')}-${day}`;
+        return `${new Date().getFullYear()}-${String(mNum).padStart(2, '0')}-${day}`;
       }
     }
 
@@ -255,6 +266,10 @@ const ExcelParser = {
    */
   saveToStorage(data) {
     try {
+      // Remember which bundled dataset this upload was made against
+      if (data && window.DEFAULT_SCHEDULE_DATA) {
+        data._base_generated_at = window.DEFAULT_SCHEDULE_DATA.generated_at || '';
+      }
       localStorage.setItem(this.STORAGE_KEY, JSON.stringify(data));
       return true;
     } catch (e) {
@@ -271,7 +286,12 @@ const ExcelParser = {
       const saved = localStorage.getItem(this.STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed && parsed.general_schedule && parsed.general_schedule.length > 0) {
+        const defaultStamp = (window.DEFAULT_SCHEDULE_DATA && window.DEFAULT_SCHEDULE_DATA.generated_at) || '';
+        const isStale = defaultStamp && parsed && parsed._base_generated_at !== defaultStamp;
+        if (isStale) {
+          // A newer bundled schedule (new semester) was deployed: drop the old uploaded copy
+          localStorage.removeItem(this.STORAGE_KEY);
+        } else if (parsed && parsed.general_schedule && parsed.general_schedule.length > 0) {
           return parsed;
         }
       }

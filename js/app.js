@@ -15,7 +15,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let currentView = 'reception'; // 'reception' | 'calendar' | 'stats' | 'upload'
   let isSimulatedMode = false;
-  let activeSimulationDay = null; // e.g. "2026-08-23"
+  let activeSimulationDay = null; // e.g. "2026-12-12"
   let activeSimulationPeriod = null; // e.g. "2 م - 3 م"
   let activeAutoScrollTimers = [];
 
@@ -48,31 +48,74 @@ document.addEventListener('DOMContentLoaded', () => {
 
   setupContinuousMarquee();
 
-  // 4. Automated Continuous Vertical Auto-Scroll Engine for Reception & Mini Screens
-  let activeScrollAnimId = null;
+  // 4. Automated Continuous Vertical Auto-Scroll Engine for Reception, Calendar & Stats Screens
+  let activeScrollAnimIds = [];
+  let scrollListenersAbort = null;
+  let autoScrollInitTimer = null;
   function initTableAutoScroll() {
-    if (activeScrollAnimId) {
-      cancelAnimationFrame(activeScrollAnimId);
-      activeScrollAnimId = null;
-    }
+    activeScrollAnimIds.forEach(id => cancelAnimationFrame(id));
+    activeScrollAnimIds = [];
     activeAutoScrollTimers.forEach(t => clearTimeout(t));
     activeAutoScrollTimers = [];
+    // Detach listeners from the previous run (viewports like #view-stats persist between renders)
+    if (scrollListenersAbort) scrollListenersAbort.abort();
+    scrollListenersAbort = new AbortController();
+    const listenerOpts = { signal: scrollListenersAbort.signal };
+    clearTimeout(autoScrollInitTimer);
 
     // Give DOM a frame to compute clientHeight/scrollHeight
-    setTimeout(() => {
-      const viewports = document.querySelectorAll('.table-scroll-viewport');
+    autoScrollInitTimer = setTimeout(() => {
+      const viewports = document.querySelectorAll('.table-scroll-viewport, #view-stats');
       viewports.forEach(viewport => {
+        if (viewport.offsetParent === null && viewport.id !== 'view-stats') return; // hidden view
         if (viewport.scrollHeight > viewport.clientHeight + 15) {
           let currentPos = viewport.scrollTop;
           let direction = 1; // 1 = down, -1 = up
           let isPaused = false;
           let isHovered = false;
+          let lastProgrammaticTime = 0;
+          let manualPauseTimer = null;
           let lastTime = performance.now();
-          const speedDown = 14; // Ultra-slow, comfortable reading speed (14 pixels/sec)
-          const speedUp = 35; // Gentle return speed (35 pixels/sec)
+          const speedDown = 50; // Smooth, steady reading speed (50 pixels/sec)
+          const speedUp = 120; // Prompt, smooth return speed (120 pixels/sec)
 
-          viewport.onmouseenter = () => { isHovered = true; };
-          viewport.onmouseleave = () => { isHovered = false; };
+          function triggerManualPause() {
+            isPaused = true;
+            currentPos = viewport.scrollTop;
+
+            if (manualPauseTimer) {
+              clearTimeout(manualPauseTimer);
+            }
+            manualPauseTimer = setTimeout(() => {
+              isPaused = false;
+              lastTime = performance.now();
+              currentPos = viewport.scrollTop;
+              const maxScroll = viewport.scrollHeight - viewport.clientHeight;
+              if (currentPos >= maxScroll - 10) {
+                direction = -1;
+              } else if (currentPos <= 10) {
+                direction = 1;
+              }
+            }, 10000); // 10 seconds pause upon user manual scroll
+            activeAutoScrollTimers.push(manualPauseTimer);
+          }
+
+          // User interaction listeners
+          viewport.addEventListener('mouseenter', () => { isHovered = true; }, listenerOpts);
+          viewport.addEventListener('mouseleave', () => { isHovered = false; }, listenerOpts);
+          viewport.addEventListener('wheel', () => triggerManualPause(), { passive: true, signal: listenerOpts.signal });
+          viewport.addEventListener('touchmove', () => triggerManualPause(), { passive: true, signal: listenerOpts.signal });
+          viewport.addEventListener('pointerdown', () => triggerManualPause(), listenerOpts);
+          viewport.addEventListener('keydown', () => triggerManualPause(), listenerOpts);
+
+          // Track manual scrollbar drag (only when delta from auto-scroll is significant and not triggered by script)
+          viewport.addEventListener('scroll', () => {
+            const timeSinceProg = performance.now() - lastProgrammaticTime;
+            const diff = Math.abs(viewport.scrollTop - currentPos);
+            if (timeSinceProg > 150 && diff > 2) {
+              triggerManualPause();
+            }
+          }, listenerOpts);
 
           function step(time) {
             const dt = Math.min((time - lastTime) / 1000, 0.1);
@@ -84,40 +127,50 @@ document.addEventListener('DOMContentLoaded', () => {
                 currentPos += speedDown * dt;
                 if (currentPos >= maxScroll) {
                   currentPos = maxScroll;
+                  lastProgrammaticTime = performance.now();
                   viewport.scrollTop = maxScroll;
                   isPaused = true;
                   const tId = setTimeout(() => {
                     direction = -1;
                     isPaused = false;
-                  }, 5000); // 5 seconds comfortable pause at bottom
+                    lastTime = performance.now();
+                  }, 2500); // 2.5 seconds pause at bottom
                   activeAutoScrollTimers.push(tId);
                 } else {
+                  lastProgrammaticTime = performance.now();
                   viewport.scrollTop = currentPos;
                 }
               } else {
                 currentPos -= speedUp * dt;
                 if (currentPos <= 0) {
                   currentPos = 0;
+                  lastProgrammaticTime = performance.now();
                   viewport.scrollTop = 0;
                   isPaused = true;
                   const tId = setTimeout(() => {
                     direction = 1;
                     isPaused = false;
-                  }, 4000); // 4 seconds comfortable pause at top
+                    lastTime = performance.now();
+                  }, 2000); // 2 seconds pause at top
                   activeAutoScrollTimers.push(tId);
                 } else {
+                  lastProgrammaticTime = performance.now();
                   viewport.scrollTop = currentPos;
                 }
               }
+            } else if (isHovered) {
+              currentPos = viewport.scrollTop;
             }
 
-            activeScrollAnimId = requestAnimationFrame(step);
+            const nextId = requestAnimationFrame(step);
+            activeScrollAnimIds.push(nextId);
           }
 
-          activeScrollAnimId = requestAnimationFrame(step);
+          const firstId = requestAnimationFrame(step);
+          activeScrollAnimIds.push(firstId);
         }
       });
-    }, 200);
+    }, 250);
   }
 
   // Title Prefix Helper (أ.د. / أ.م.د. / د. / م.م.)
@@ -217,18 +270,25 @@ document.addEventListener('DOMContentLoaded', () => {
               ${targetSlot ? 'لا يوجد أساتذة مجدولون في هذه الساعة المحددة' : 'لا توجد فترات استقبال جارية في الوقت الراهن'}
             </h3>
             <p style="color: var(--text-secondary); max-width: 600px; margin: 0 auto 1rem; font-size: 0.9rem;">
-              ${upcoming ? `الجلسة القادمة المجدولة: <strong>${upcoming.reason}</strong> (${upcoming.profs.length} أستاذ)` : 'ساعات العمل الرسمية لاستقبال الأساتذة هي من 2:00 م حتى 6:00 م.'}
+              ${upcoming
+                ? `الفترة القادمة المجدولة: <strong>${upcoming.reason}</strong> (${upcoming.profs.length} عضو هيئة تدريس)`
+                : (tracker.isScheduleFinished(nowObj)
+                    ? 'انتهت فترات استقبال الأساتذة المجدولة لهذا الفصل الدراسي. شكراً لتعاونكم.'
+                    : 'ساعات العمل الرسمية لاستقبال الأساتذة هي من 2:00 م حتى 6:00 م.')}
             </p>
             <button class="btn-primary" id="btn-quick-preview-first" style="margin: 0 auto; padding: 0.5rem 1.25rem; font-size: 0.9rem;">
-              <i data-lucide="eye"></i> معاينة جدول أول يوم (${tracker.uniqueDates[0] || 'الأحد'})
+              <i data-lucide="eye"></i> ${upcoming ? 'معاينة الفترة القادمة' : 'معاينة جدول أول يوم'} (${formatDatePillLabel(upcoming ? upcoming.date : tracker.uniqueDates[0]) || '-'})
             </button>
           </div>
         `;
         const previewBtn = document.getElementById('btn-quick-preview-first');
         if (previewBtn) {
           previewBtn.addEventListener('click', () => {
-            const firstDate = tracker.uniqueDates[0] || '2026-08-23';
-            setSimulation(firstDate, '2 م - 3 م');
+            if (upcoming) {
+              setSimulation(upcoming.date, upcoming.period);
+            } else if (tracker.uniqueDates[0]) {
+              setSimulation(tracker.uniqueDates[0], '2 م - 3 م');
+            }
           });
         }
       } else {
@@ -333,22 +393,17 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!isSimulatedMode && !activePeriod) {
       const currentHour = currNow.getHours();
       activePeriod = tracker.getSlotFromHour(currentHour);
-      activeDate = currNow.toISOString().split('T')[0];
+      activeDate = MAEUScheduleTracker.toLocalIso(currNow);
     }
 
-    if (!activePeriod && !isSimulatedMode) {
-      const nextSlot = tracker.findNextUpcomingSlot(currNow);
-      if (nextSlot) {
-        activeDate = nextSlot.date;
-        activePeriod = nextSlot.period;
-        const depts = nextSlot.profs ? [...new Set(nextSlot.profs.map(p => p['القسم']).filter(Boolean))].join('، ') : '';
-        if (miniDeptTitle) miniDeptTitle.textContent = `الفترة القادمة: ${depts || 'استقبال الأساتذة'}`;
-      } else {
-        if (miniDeptTitle) miniDeptTitle.textContent = 'خارج أوقات العمل الرسمية';
-      }
+    // Live mode with nothing running now: never show the NEXT period's names as if they were current
+    let nextSlotInfo = null;
+    const hasProfsNow = activePeriod && tracker.getProfessorsForSlot(activeDate, activePeriod).length > 0;
+    if (!hasProfsNow && !isSimulatedMode) {
+      nextSlotInfo = tracker.findNextUpcomingSlot(currNow);
     }
 
-    const profs = tracker.getProfessorsForSlot(activeDate, activePeriod);
+    const profs = (hasProfsNow || isSimulatedMode) ? tracker.getProfessorsForSlot(activeDate, activePeriod) : [];
 
     if (miniDateDisplay) miniDateDisplay.textContent = formatDatePillLabel(activeDate) || activeDate || 'اليوم';
     if (miniPeriodDisplay) miniPeriodDisplay.textContent = activePeriod || 'غير محدد';
@@ -374,7 +429,11 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="mini-empty-state">
           <i data-lucide="calendar-x" class="mini-empty-icon"></i>
           <h3 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 0.35rem;">لا توجد مواعيد استقبال في هذه الفترة</h3>
-          <p style="font-size: 0.9rem;">يمكنك مراجعة الجدول الزمني العام لمعرفة مواعيد استقبال الأقسام.</p>
+          <p style="font-size: 0.9rem;">${nextSlotInfo
+            ? `الفترة القادمة: <strong>${nextSlotInfo.reason}</strong> — ${[...new Set(nextSlotInfo.profs.map(p => p['القسم']).filter(Boolean))].join(' + ')} (${nextSlotInfo.profs.length} عضو هيئة تدريس)`
+            : (!isSimulatedMode && tracker.isScheduleFinished(currNow)
+                ? 'انتهت فترات استقبال الأساتذة المجدولة لهذا الفصل الدراسي.'
+                : 'يمكنك مراجعة الجدول الزمني العام لمعرفة مواعيد استقبال الأقسام.')}</p>
         </div>
       `;
     }
@@ -404,7 +463,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // Date Pill Label Formatter Helper (e.g. "2026-08-29" -> "29 أغسطس")
+  // Date Pill Label Formatter Helper (e.g. "2026-12-12" -> "12 ديسمبر")
   function formatDatePillLabel(dateStr) {
     if (!dateStr) return '';
     const norm = window.ExcelParser ? window.ExcelParser.normalizeDateString(dateStr) : dateStr;
@@ -412,7 +471,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (m) {
       const day = parseInt(m[3], 10);
       const monthNames = ['', 'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-      const month = monthNames[parseInt(m[2], 10)] || 'أغسطس';
+      const month = monthNames[parseInt(m[2], 10)] || '';
       return `${day} ${month}`;
     }
     return norm;
@@ -443,7 +502,7 @@ document.addEventListener('DOMContentLoaded', () => {
     slotHourBtns.forEach(btn => {
       btn.addEventListener('click', () => {
         const period = btn.dataset.period;
-        setSimulation(activeSimulationDay || availableDates[0] || '2026-08-23', period);
+        setSimulation(activeSimulationDay || availableDates[0] || '', period);
       });
     });
   }
@@ -468,14 +527,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     const hour = tracker.getHourFromSlot(periodStr);
-    const mockDate = new Date();
-    const parts = dateStr.split('-');
-    if (parts.length === 3) {
-      mockDate.setFullYear(parseInt(parts[0], 10));
-      mockDate.setMonth(parseInt(parts[1], 10) - 1);
-      mockDate.setDate(parseInt(parts[2], 10));
-    }
-    mockDate.setHours(hour, 15, 0);
+    const parts = String(dateStr).split('-').map(n => parseInt(n, 10));
+    const mockDate = parts.length === 3 && parts.every(n => !isNaN(n))
+      ? new Date(parts[0], parts[1] - 1, parts[2], hour, 15, 0)
+      : new Date(new Date().setHours(hour, 15, 0, 0));
     clock.setSimulatedTime(mockDate);
 
     renderCurrentSlotUI();
@@ -500,6 +555,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.slot-hour-btn').forEach(b => b.classList.remove('active'));
 
     clock.resetToLiveTime();
+    lastLiveRenderKey = null;
     renderCurrentSlotUI();
     if (clock) clock.playChime('slot_start');
     showToast('تم العودة إلى وضع التتبع المباشر للوقت الحالي', 'check');
@@ -511,18 +567,30 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // 7. Initialize Digital Clock
+  let lastLiveRenderKey = null;
+  const hasProfsAt = (d) => {
+    const slot = tracker.getSlotFromHour(d.getHours());
+    return !!slot && tracker.getProfessorsForSlot(MAEUScheduleTracker.toLocalIso(d), slot).length > 0;
+  };
   const clock = new MAEUClock({
     onTick: (now, timeInfo) => {
-      if (!isSimulatedMode) {
+      if (isSimulatedMode) return;
+      // Re-render only when the date or the hour changes; re-rendering every second
+      // rebuilt the tables and restarted the auto-scroll before it could move.
+      const key = `${timeInfo.isoDate}|${timeInfo.hours}`;
+      if (key !== lastLiveRenderKey) {
+        lastLiveRenderKey = key;
         refreshReceptionView(now);
       }
     },
     onHourChange: (now) => {
-      showToast('بداية فترة استقبال جديدة على منظومة Qorrect', 'bell');
-      if (!isSimulatedMode) {
-        renderCurrentSlotUI();
+      // Announce only real reception periods (not every hour of the day/night)
+      if (hasProfsAt(now)) {
+        clock.playChime('slot_start');
+        showToast('بداية فترة استقبال جديدة على منظومة Qorrect', 'bell');
       }
-    }
+    },
+    shouldWarn: (now) => hasProfsAt(now)
   });
 
   // 8. Full Timetable View Rendering & Filters
@@ -570,17 +638,26 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    tableBody.innerHTML = results.slice(0, 150).map((row, idx) => `
+    tableBody.innerHTML = results.map((row, idx) => `
       <tr>
         <td style="font-family: var(--font-mono); font-weight: 700; color: var(--text-muted);">${idx + 1}</td>
         <td><strong>${row['اليوم']}</strong></td>
-        <td>${row['التاريخ']}</td>
+        <td>${formatDatePillLabel(row['التاريخ'])}</td>
         <td><span class="degree-badge" style="font-size: 0.8rem;">${row['الفترة الزمنية']}</span></td>
         <td><strong style="color: var(--text-highlight);">${row['القسم']}</strong></td>
         <td><strong>${row['اسم الأستاذ']}</strong> <span style="font-size: 0.8rem; color: var(--text-muted);">(${row['الدرجة العلمية']})</span></td>
         <td style="max-width: 250px;">${row['اسم المقرر']}</td>
       </tr>
     `).join('');
+  }
+
+  function resetCalendarFilters() {
+    ['filter-department', 'filter-day'].forEach(id => {
+      const sel = document.getElementById(id);
+      if (sel) { while (sel.options.length > 1) sel.remove(1); sel.value = ''; }
+    });
+    const si = document.getElementById('table-search-input');
+    if (si) si.value = '';
   }
 
   const tableSearchInput = document.getElementById('table-search-input');
@@ -610,13 +687,14 @@ document.addEventListener('DOMContentLoaded', () => {
       const dateStr = String(dept['اليوم والتاريخ'] || dept['التاريخ'] || '');
       const periodStr = String(dept['فترة الاستقبال'] || dept['الفترة'] || '');
       
-      const m = dateStr.match(/(\d{1,2})/);
-      const dayNum = m ? parseInt(m[1], 10) : 99;
-      
+      const iso = window.ExcelParser ? window.ExcelParser.normalizeDateString(dateStr) : dateStr;
+      const dm = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      const dayKey = dm ? parseInt(dm[1] + dm[2] + dm[3], 10) : 99999999;
+
       const hourMatch = periodStr.match(/(\d{1,2})/);
       const startHour = hourMatch ? parseInt(hourMatch[1], 10) : 2;
-      
-      return dayNum * 100 + startHour;
+
+      return dayKey * 100 + startHour;
     };
 
     // Sort departments chronologically
@@ -629,7 +707,7 @@ document.addEventListener('DOMContentLoaded', () => {
       deptGrid.innerHTML = sortedDepts.map((d, idx) => {
         const tests = d['عدد الاختبارات الإلكترونية'] || 0;
         const weight = d['الوزن النسبي (%)'] || '0%';
-        const hours = d['الساعات المخصصة'] || 1;
+        const hours = d['الساعات المخصصة'] || d['عدد الفترات'] || 1;
         const profsCount = d['عدد أعضاء هيئة التدريس'] || 0;
         const dayTime = d['اليوم والتاريخ'] || '';
         const period = d['فترة الاستقبال'] || '';
@@ -695,8 +773,14 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       currentView = targetView;
-      if (targetView === 'calendar') renderFullCalendar();
-      if (targetView === 'stats') renderAnalytics();
+      if (targetView === 'calendar') {
+        renderFullCalendar();
+        setTimeout(() => initTableAutoScroll(), 300);
+      }
+      if (targetView === 'stats') {
+        renderAnalytics();
+        setTimeout(() => initTableAutoScroll(), 300);
+      }
       if (targetView === 'reception' || targetView === 'mini-reception') renderCurrentSlotUI();
     });
   });
@@ -752,6 +836,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         window.ExcelParser.saveToStorage(parsed);
         tracker.setData(parsed);
+        resetCalendarFilters();
+        lastLiveRenderKey = null;
         buildSimulationToolbar();
         renderCurrentSlotUI();
         renderAnalytics();
@@ -773,6 +859,8 @@ document.addEventListener('DOMContentLoaded', () => {
     resetBtn.addEventListener('click', () => {
       const def = window.ExcelParser.resetToDefault();
       tracker.setData(def);
+      resetCalendarFilters();
+      lastLiveRenderKey = null;
       buildSimulationToolbar();
       renderCurrentSlotUI();
       renderAnalytics();

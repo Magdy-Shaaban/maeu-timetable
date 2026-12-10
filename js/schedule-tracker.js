@@ -19,9 +19,79 @@ class MAEUScheduleTracker {
       }
       return r;
     });
-    this.deptStats = this.data.department_stats || [];
     this.hourlyDensity = this.data.hourly_density || [];
+    this.deptStats = this.data.department_stats || [];
+
+    // Auto-generate deptStats from hourly_density when department_stats is empty
+    if (this.deptStats.length === 0 && this.hourlyDensity.length > 0) {
+      this.deptStats = this.generateDeptStatsFromDensity();
+    }
+
     this.extractUniqueMetadata();
+  }
+
+  /**
+   * Generate department stats from hourly_density when department_stats is empty
+   * Maps each hourly slot entry directly to the format expected by renderAnalytics()
+   */
+  generateDeptStatsFromDensity() {
+    const monthNames = ['', 'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+    // Calculate total tests for weight percentage
+    let totalTestsAll = 0;
+    this.hourlyDensity.forEach(entry => {
+      const tests = parseInt(entry['عدد الاختبارات بالساعة'] || entry['عدد الاختبارات في الفترة'] || 0, 10);
+      totalTestsAll += isNaN(tests) ? 0 : tests;
+    });
+
+    // Map each hourly density entry to dept stats format
+    const result = this.hourlyDensity.map(entry => {
+      const dept = entry['القسم / الأقسام المجدولة'] || entry['القسم'] || '';
+      const date = entry['التاريخ'] || '';
+      const day = entry['اليوم'] || '';
+      const period = entry['الفترة الزمنية'] || '';
+      const tests = parseInt(entry['عدد الاختبارات بالساعة'] || entry['عدد الاختبارات في الفترة'] || 0, 10);
+      const profs = parseInt(entry['عدد أعضاء هيئة التدريس'] || 0, 10);
+
+      // Format date: "اليوم dd MonthName"
+      let formattedDate = day;
+      const dateMatch = date.match(/(\d{4})-(\d{2})-(\d{2})/);
+      if (dateMatch) {
+        const dayNum = parseInt(dateMatch[3], 10);
+        const monthNum = parseInt(dateMatch[2], 10);
+        const monthName = monthNames[monthNum] || '';
+        formattedDate = `${day} ${dayNum} ${monthName}`;
+      }
+
+      const weight = totalTestsAll > 0 
+        ? Math.round((tests / totalTestsAll) * 100) 
+        : 0;
+
+      return {
+        'اسم القسم': dept,
+        'عدد الاختبارات الإلكترونية': tests,
+        'عدد أعضاء هيئة التدريس': profs,
+        'الساعات المخصصة': 1,
+        'الوزن النسبي (%)': weight + '%',
+        'اليوم والتاريخ': formattedDate,
+        'فترة الاستقبال': period,
+        '_date': date
+      };
+    });
+
+    // Sort chronologically by date then period start hour
+    result.sort((a, b) => {
+      const dateA = a._date || '';
+      const dateB = b._date || '';
+      if (dateA !== dateB) return dateA.localeCompare(dateB);
+      const matchA = (a['فترة الاستقبال'] || '').match(/(\d+)/);
+      const matchB = (b['فترة الاستقبال'] || '').match(/(\d+)/);
+      const hourA = matchA ? parseInt(matchA[1], 10) : 0;
+      const hourB = matchB ? parseInt(matchB[1], 10) : 0;
+      return hourA - hourB;
+    });
+
+    return result;
   }
 
   extractUniqueMetadata() {
@@ -48,11 +118,13 @@ class MAEUScheduleTracker {
    * Maps slot period string back to starting hour
    */
   getHourFromSlot(period) {
-    if (period.includes('2 م') || period.includes('2-3')) return 14;
-    if (period.includes('3 م') || period.includes('3-4')) return 15;
-    if (period.includes('4 م') || period.includes('4-5')) return 16;
-    if (period.includes('5 م') || period.includes('5-6')) return 17;
-    return 14;
+    // Use the START hour of the period ("3 م - 4 م" -> 15). The old includes() checks
+    // matched the end hour too (e.g. "2 م - 3 م" contains "3 م").
+    const m = String(period || '').match(/^\s*(\d{1,2})/);
+    if (!m) return 14;
+    let h = parseInt(m[1], 10);
+    if (h < 12 && /^\s*\d{1,2}\s*م/.test(period)) h += 12;
+    return h;
   }
 
   /**
@@ -108,7 +180,7 @@ class MAEUScheduleTracker {
       return itemMatch[0] === targetMatch[0];
     }
 
-    // Compare day number if in August 2026
+    // Fallback: compare day number only
     const dayItemMatch = cleanItem.match(/(\d{1,2})/);
     const dayTargetMatch = cleanTarget.match(/(\d{1,2})/);
     if (dayItemMatch && dayTargetMatch) {
@@ -123,27 +195,43 @@ class MAEUScheduleTracker {
    */
   findNextUpcomingSlot(currentDate) {
     const currHour = currentDate.getHours();
-    const isoToday = currentDate.toISOString().split('T')[0];
+    const isoToday = MAEUScheduleTracker.toLocalIso(currentDate);
 
-    // Check today's remaining slots
-    if (currHour < 14) {
-      const profs = this.getProfessorsForSlot(isoToday, '2 م - 3 م');
-      if (profs.length > 0) {
-        return { date: isoToday, period: '2 م - 3 م', profs: profs, reason: 'اليوم تبدأ أول فترة في تمام الساعة 2:00 ظهراً' };
-      }
-    }
-
-    // Look for next available dates in schedule
+    // Only today (periods that have not started yet) and future dates
     for (const dt of this.uniqueDates) {
+      if (dt < isoToday) continue;
       for (const p of this.uniquePeriods) {
+        if (dt === isoToday && this.getHourFromSlot(p) <= currHour) continue;
         const profs = this.getProfessorsForSlot(dt, p);
         if (profs.length > 0) {
-          return { date: dt, period: p, profs: profs, reason: `أقرب فترة مجدولة (${dt} - ${p})` };
+          const reason = dt === isoToday
+            ? `اليوم - الفترة ${p}`
+            : `${MAEUScheduleTracker.formatArabicDate(dt, profs[0]['اليوم'])} - الفترة ${p}`;
+          return { date: dt, period: p, profs: profs, reason };
         }
       }
     }
 
     return null;
+  }
+
+  /** Is the schedule finished (no period left from now on)? */
+  isScheduleFinished(currentDate) {
+    return this.uniqueDates.length > 0 && !this.findNextUpcomingSlot(currentDate);
+  }
+
+  /** Local (not UTC) YYYY-MM-DD */
+  static toLocalIso(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  /** "2026-12-12" -> "السبت 12 ديسمبر 2026" */
+  static formatArabicDate(iso, dayName = '') {
+    const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return iso || '';
+    const months = ['', 'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+    const txt = `${parseInt(m[3], 10)} ${months[parseInt(m[2], 10)]} ${m[1]}`;
+    return dayName ? `${dayName} ${txt}` : txt;
   }
 
   /**
@@ -211,7 +299,7 @@ class MAEUScheduleTracker {
   }
 
   /**
-   * Compute Overall Metrics (710 Tests, 460 Faculty Members, 32 Hours, 8 Days, 17 Depts)
+   * Compute Overall Metrics (tests, faculty members, hours, days, departments) from the loaded data
    */
   getOverallMetrics() {
     let totalTests = 0;
@@ -226,14 +314,21 @@ class MAEUScheduleTracker {
       });
     }
 
-    if (totalTests === 0) totalTests = 710;
-    const totalHours = 32; // 8 days × 4 hours/day = 32 hours total
-    const totalRecords = this.schedule.length || totalProfsFromStats || 460;
-    const totalDepts = this.deptStats.length || this.uniqueDepts.length || 17;
-    
-    // 8 official scheduled reception days as defined in department distribution
+    if (totalTests === 0) {
+      this.hourlyDensity.forEach(h => {
+        const t = parseInt(h['عدد الاختبارات بالساعة'] || h['عدد الاختبارات في الفترة'] || 0, 10);
+        if (!isNaN(t)) totalTests += t;
+      });
+    }
+    // Total working hours = number of (date, period) work slots in the schedule
+    const slotKeys = new Set(this.schedule.map(r => `${r['التاريخ']}|${r['الفترة الزمنية']}`));
+    const totalHours = this.hourlyDensity.length || slotKeys.size;
+    const totalRecords = this.schedule.length || totalProfsFromStats;
+    const totalDepts = this.deptStats.length || this.uniqueDepts.length;
+
+    // Reception days = unique dates in the general schedule
     const deptDates = new Set(this.deptStats.map(d => d['اليوم والتاريخ']).filter(Boolean));
-    const totalDays = deptDates.size > 0 ? deptDates.size : 8;
+    const totalDays = this.uniqueDates.length || deptDates.size;
 
     return {
       totalTests,

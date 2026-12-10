@@ -9,6 +9,7 @@ class MAEUClock {
     this.simulatedTime = null; // Date object when simulated
     this.onTick = options.onTick || null;
     this.onHourChange = options.onHourChange || null;
+    this.shouldWarn = options.shouldWarn || null;
     this.lastCheckedHour = null;
     this.soundEnabled = true;
 
@@ -162,25 +163,36 @@ class MAEUClock {
     if (this.gaugePercentEl) {
       this.gaugePercentEl.textContent = `${Math.round(progressPercent)}%`;
     }
-    if (this.gaugeElapsedEl) {
-      this.gaugeElapsedEl.innerHTML = `<i data-lucide="clock-arrow-up"></i> مضى: ${elapsedMinutes} دقيقة`;
-    }
-    if (this.gaugeRemainingEl) {
-      this.gaugeRemainingEl.innerHTML = `<i data-lucide="timer"></i> متبقي: ${remainingMinutes} دقيقة`;
+    const gaugeKey = `${now.getHours()}:${elapsedMinutes}`;
+    if (this._lastGaugeKey !== gaugeKey) {
+      this._lastGaugeKey = gaugeKey;
+      if (this.gaugeElapsedEl) {
+        this.gaugeElapsedEl.innerHTML = `<i data-lucide="clock-arrow-up"></i> مضى: ${elapsedMinutes} دقيقة`;
+      }
+      if (this.gaugeRemainingEl) {
+        this.gaugeRemainingEl.innerHTML = `<i data-lucide="timer"></i> متبقي: ${remainingMinutes} دقيقة`;
+      }
+      if (window.lucide) window.lucide.createIcons();
     }
 
     // 4. Hour change trigger & warnings (ONLY in live natural time mode)
     const currentHour = now.getHours();
     if (!this.isSimulated && this.lastCheckedHour !== null && this.lastCheckedHour !== currentHour) {
-      this.playChime('slot_start');
       if (this.onHourChange) {
         this.onHourChange(now);
+      } else {
+        this.playChime('slot_start');
       }
     }
     this.lastCheckedHour = currentHour;
 
-    if (!this.isSimulated && elapsedMinutes === 55 && now.getSeconds() === 0) {
-      this.playChime('warning');
+    // 5-minute warning before the end of the period (fires once per hour, robust to skipped ticks)
+    const warnKey = `${isoDate}-${currentHour}`;
+    if (!this.isSimulated && elapsedMinutes >= 55 && this._lastWarnKey !== warnKey) {
+      this._lastWarnKey = warnKey;
+      if (!this.shouldWarn || this.shouldWarn(now)) {
+        this.playChime('warning');
+      }
     }
 
     if (this.onTick) {
